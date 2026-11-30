@@ -312,6 +312,82 @@ measurement, and the before/after results table.
   unique.
 - Each stage's commit keeps every earlier test passing.
 
+## Logging
+
+Every process (`app`, `cleanup`, scripts) logs the same way, so the logs from
+all containers can be read together with `docker compose logs | jq`.
+
+**Format:** one JSON object per line on stdout. No log files, no
+human-readable mode: use `jq` to read the logs. Implemented with stdlib
+`logging` and a small JSON formatter in `src/shortlink/logging.py`. No extra
+dependency. Configured once at startup through `configure_logging()`.
+uvicorn's and asyncpg's loggers go through the same formatter. uvicorn's own
+access log is turned off, because the app writes its own request log.
+
+**Fields on every line, in this order:**
+
+| Field | Example | Notes |
+|---|---|---|
+| `ts` | `"2026-11-30T15:41:02.123Z"` | UTC, RFC 3339, milliseconds |
+| `level` | `"info"` | lowercase: `debug`, `info`, `warning`, `error` |
+| `event` | `"link_created"` | snake_case name from the table below; a fixed name, not a sentence |
+| `service` | `"app"` | `app`, `cleanup`, or the script name |
+| `instance` | `"3f2a9c1d7b0e"` | hostname (the container ID); shows round-robin in Stage 4 |
+| `logger` | `"shortlink.redirect"` | Python logger name |
+
+After these come the event's own fields, flat with no nesting, also snake_case.
+Durations are `duration_ms` (a float). Exceptions add `exc_type` and
+`exc` (the traceback as one string).
+
+Example:
+
+```json
+{"ts":"2026-11-30T15:41:02.123Z","level":"info","event":"http_request","service":"app","instance":"3f2a9c1d7b0e","logger":"shortlink.http","request_id":"b1c4e0d2a9f84e1f","method":"GET","path":"/aZ3kQ9x","status":302,"duration_ms":1.84}
+```
+
+**Levels:**
+
+- `debug`: per-request internals (cache hit or miss, block reservations).
+  Off by default.
+- `info`: startup and shutdown, request log lines, links created, cleanup
+  batches.
+- `warning`: degraded but still working. Redis unavailable so the request
+  fell back to Postgres, a code-collision retry, counter reconcile raised the
+  counter.
+- `error`: a request failed because of a server-side fault (5xx), or an
+  unexpected exception.
+
+**Event names** (add new ones in the same style and list them here):
+
+| Event | Level | Extra fields |
+|---|---|---|
+| `startup` / `shutdown` | info | `version` |
+| `http_request` | info | `request_id`, `method`, `path`, `status`, `duration_ms` |
+| `link_created` | info | `request_id`, `code`, `is_custom`, `has_expiry` |
+| `alias_conflict` | info | `request_id`, `code` |
+| `code_collision_retry` | warning | `request_id`, `attempt` |
+| `cache_hit` / `cache_miss` | debug | `request_id`, `code` |
+| `cache_unavailable` | warning | `request_id`, `op`, `exc_type` |
+| `id_block_reserved` | debug | `block_start`, `block_size` |
+| `id_counter_reconciled` | warning | `old_value`, `new_value` |
+| `cleanup_batch` | info | `deleted`, `duration_ms` |
+| `unhandled_error` | error | `request_id`, `exc_type`, `exc` |
+
+**Request IDs:** use the incoming `X-Request-ID` header if there is one. nginx
+sets it from Stage 4 on. Otherwise generate 16 hex characters. Return it in
+the `X-Request-ID` response header and put it on every log line written while
+handling that request (through a `contextvars.ContextVar`, not by passing it
+around).
+
+**Never log long URLs.** They can contain tokens and personal data. Log the
+`code` instead.
+
+**Configuration:** `LOG_LEVEL` (default `info`) and `LOG_REQUESTS` (default
+`true`). The load-test script sets `LOG_REQUESTS=false` and
+`LOG_LEVEL=warning`, so writing log lines doesn't use up the CPU being
+measured. That keeps load tests from measuring the logging instead of the
+service. Record both values in each stage note.
+
 ## Project layout and conventions (assistant's calls)
 
 - `uv`-managed project, `pyproject.toml`, `src/shortlink/` package.
@@ -338,6 +414,9 @@ measurement, and the before/after results table.
 9. asyncpg plus plain SQL. Plain SQL migrations instead of Alembic.
 10. Load test: 1M seeded links, about 100:1 read/write, Zipf-like popularity,
     about 1% unknown codes.
+11. Logging: JSON lines on stdout with fixed fields and event names, request
+    IDs, no long URLs in logs, and request logging turned off during load
+    tests.
 
 ## Left to the builder
 
@@ -348,4 +427,3 @@ measurement, and the before/after results table.
 - Exact pool sizes, Docker resource limits, and the Zipf exponent. Record
   them in the stage notes.
 - The affine constants `a` and `b`, as long as `a` is coprime to 62^7.
-- Logging format.
