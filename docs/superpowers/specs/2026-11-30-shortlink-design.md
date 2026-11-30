@@ -123,9 +123,11 @@ Responses:
 Validation rules:
 
 - `url`: absolute `http` or `https` URL, at most 2048 characters.
-- `alias`: matches `^[A-Za-z0-9_-]{3,32}$`. It must not be a reserved word:
-  `api`, `docs`, `openapi.json`, `health`, `metrics`, `redoc`. Compare
-  case-insensitively. Aliases themselves are case-sensitive.
+- `alias`: matches `^[A-Za-z0-9_-]{6,7}$` (6 or 7 characters, set by the owner).
+  It must not be a reserved word: `health`, `metrics`. Compare
+  case-insensitively. Other routes (`api`, `docs`, `redoc`, `openapi.json`)
+  can't clash because the length rule already rules them out. Aliases
+  themselves are case-sensitive.
 - `expires_at`: timezone-aware and in the future. A naive timestamp is rejected
   with 422, not guessed. Stored in UTC.
 
@@ -325,7 +327,8 @@ measurement, and the before/after results table.
 ## Calls made by the assistant (owner may override)
 
 1. No deduplication of identical long URLs.
-2. Alias rules: 3–32 chars, `[A-Za-z0-9_-]`, case-sensitive, reserved-word list.
+2. Alias rules: `[A-Za-z0-9_-]`, case-sensitive, reserved words `health`
+   and `metrics`. (The 6–7 character length was set by the owner.)
 3. Naive `expires_at` rejected rather than assumed UTC.
 4. Expired-but-uncleaned links return 410. After cleanup they return 404.
 5. An expired alias stays reserved until cleanup removes it.
