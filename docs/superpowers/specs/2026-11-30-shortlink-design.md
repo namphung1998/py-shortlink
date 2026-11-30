@@ -223,9 +223,12 @@ measurement, and the before/after results table.
   7-character alias. The UNIQUE constraint catches this, and the app takes the
   next ID. It's rare and correct. It also shows why the database stays the
   final arbiter.
-- **Counter durability:** if Redis loses the counter, it would reissue IDs. On
-  app startup, if the counter is below `max(id)` in Postgres, raise it to
-  `max(id)` atomically (small Lua script, compare-and-set). Redis runs with
+- **Counter durability:** if Redis loses the counter, it would reissue IDs.
+  Before an instance reserves its first block, and again after any
+  primary-key collision, it checks the counter: if the counter is below
+  `max(id)` in Postgres, raise it to `max(id)` atomically (small Lua script,
+  compare-and-set). The check runs lazily, not at startup, so an instance
+  still starts and serves redirects while Redis is down. Redis runs with
   AOF (`appendfsync everysec`). Any leftover duplicates are caught by the
   UNIQUE constraint.
 - **Redis down:** creates fail with 503 once the local block runs out.
