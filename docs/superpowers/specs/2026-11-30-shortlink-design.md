@@ -374,6 +374,7 @@ Example:
 | `id_block_reserved` | debug | `block_start`, `block_size` |
 | `id_counter_reconciled` | warning | `old_value`, `new_value` |
 | `cleanup_batch` | info | `deleted`, `duration_ms` |
+| `migration_applied` | info | `filename` |
 | `unhandled_error` | error | `request_id`, `exc_type`, `exc` |
 
 **Request IDs:** use the incoming `X-Request-ID` header if there is one. nginx
