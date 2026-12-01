@@ -1,9 +1,13 @@
 import dataclasses
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
+import httpx
 import pytest
+from asgi_lifespan import LifespanManager
 
+from shortlink.app import create_app
 from shortlink.config import Settings
 from shortlink.db import create_pool
 from shortlink.migrate import migrate
@@ -11,6 +15,9 @@ from shortlink.migrate import migrate
 TEST_DATABASE_URL = "postgresql://shortlink:shortlink@localhost:5432/shortlink_test"
 TEST_REDIS_URL = "redis://localhost:6379/15"
 SCRATCH_DATABASE = "shortlink_migrate_test"
+
+# Fixtures that talk to the `links` table. A test using any of them starts on a migrated, empty table.
+DATABASE_FIXTURES = {"pool", "client", "client_for"}
 
 
 def dsn_for_database(dsn: str, database: str) -> str:
@@ -26,8 +33,8 @@ def settings() -> Settings:
 
 @pytest.fixture(autouse=True)
 async def clean_db(request, settings):
-    """Migrate and empty `links` for tests that use `pool`; other tests never connect."""
-    if "pool" not in request.fixturenames:
+    """Migrate and empty `links` for tests that use a DATABASE_FIXTURES fixture."""
+    if DATABASE_FIXTURES.isdisjoint(request.fixturenames):
         return
     await migrate(settings.database_url)
     connection = await asyncpg.connect(settings.database_url)
@@ -54,3 +61,25 @@ async def fresh_db_dsn(settings):
     finally:
         await admin.close()
     return dsn_for_database(settings.database_url, SCRATCH_DATABASE)
+
+
+@asynccontextmanager
+async def running_client(settings: Settings):
+    """An HTTP client talking to a fresh app, with startup and shutdown run."""
+    app = create_app(settings)
+    async with LifespanManager(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http_client:
+            yield http_client
+
+
+@pytest.fixture
+async def client(settings, clean_db):
+    async with running_client(settings) as http_client:
+        yield http_client
+
+
+@pytest.fixture
+def client_for(clean_db):
+    """`running_client`, for tests that need settings other than the defaults."""
+    return running_client
