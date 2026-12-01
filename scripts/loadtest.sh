@@ -46,6 +46,16 @@ docker-compose run --rm app python -m shortlink.migrate
 # 3. Same seed every run (from the host, into the `shortlink` DB)
 uv run python scripts/seed.py --count "$SEED_COUNT" --expired 0 --codes-out loadtest/data/codes.txt
 
+# 3a. Drop the app's cache entries: seeding truncates and regenerates the
+# codes, so `link:*` keys (and tombstones) from an earlier run are stale and
+# would be served or counted as hits. UNLINK, driven by non-blocking SCAN,
+# never touches `shortlink:id_counter`, which Stage 3 depends on (FLUSHDB would
+# wipe it).
+if has_service redis; then
+  docker-compose exec -T redis sh -c \
+    "redis-cli --scan --pattern 'link:*' | xargs -r -n 100 redis-cli UNLINK" >/dev/null
+fi
+
 # 4. The app under test, with request logging off (logging must not be what we measure)
 export LOG_REQUESTS=false LOG_LEVEL=warning
 docker-compose up -d --build --force-recreate app

@@ -1,0 +1,72 @@
+# Read by hand before and right after scripts/loadtest.sh 3 counter finished;
+# the harness does not record these. Commandstats were captured first, before
+# any other redis-cli command of mine, so cmdstat_get is the app's own count
+# (= keyspace_hits + keyspace_misses in counter-redis.txt). Later reads in this
+# file (INFO commandstats itself, GET, DBSIZE) are the only commands after the
+# run, and no app traffic ran during them.
+
+=== power state at run time (captured 18:55:40Z, ~15s before k6 started)
+
+--- pmset -g batt
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id: 21823587)	84%; charging; (no estimate) present: true
+
+--- pmset -g custom, AC Power section
+AC Power:
+ Sleep On Power Button 1
+ lowpowermode         0
+ standby              1
+ ttyskeepawake        1
+ hibernatemode        3
+ powernap             1
+ hibernatefile        /var/vm/sleepimage
+ displaysleep         2
+ womp                 1
+ networkoversleep     0
+ sleep                1
+ tcpkeepalive         1
+ disksleep            10
+
+--- colima list
+PROFILE    STATUS     ARCH       CPUS    MEMORY    DISK      RUNTIME    ADDRESS
+default    Running    aarch64    4       6GiB      100GiB    docker
+
+--- pmset -g batt after the run (18:57:14Z)
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id: 21823587)	84%; charging; 1:04 remaining present: true
+
+# docker-compose exec -T redis redis-cli INFO commandstats
+# Commandstats
+cmdstat_get:calls=496918,usec=315548,usec_per_call=0.64,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=69,usec_per_call=69.00,rejected_calls=0,failed_calls=0
+cmdstat_incrby:calls=6,usec=6,usec_per_call=1.00,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=139055,usec=112790,usec_per_call=0.81,rejected_calls=0,failed_calls=0
+cmdstat_client|setinfo:calls=48,usec=6,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_eval:calls=1,usec=93,usec_per_call=93.00,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=5089,usec=3398,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+cmdstat_hello:calls=24,usec=25,usec_per_call=1.04,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=40,usec=16,usec_per_call=0.40,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=1,usec=25,usec_per_call=25.00,rejected_calls=0,failed_calls=0
+
+# docker-compose exec -T redis redis-cli GET shortlink:id_counter
+1009000
+
+# docker-compose exec -T redis redis-cli DBSIZE
+139019
+
+# The counter was 1,003,000 before this run (left over from the discarded
+# battery run), so the six INCRBY calls moved it 1,003,000 -> 1,009,000 and the
+# creates used ids 1,003,001..1,008,089. Seeded ids are 1..1,000,000.
+# docker-compose exec -T postgres psql -U shortlink -d shortlink -c \
+#   "SELECT count(*) AS rows, min(id), max(id) FROM links"
+#   rows   | min |   max
+# ---------+-----+---------
+#  1005089 |   1 | 1008089
+
+# The app log for the whole run: two info lines from uvicorn startup and
+# nothing else (LOG_LEVEL=warning). No id_counter_reconciled: the counter was
+# already above max(id), so the lazy reconcile left it alone. No
+# code_collision_retry either, so no create took a second id.
+# docker-compose logs app
+app-1  | {"ts":"2026-12-01T18:55:54.607Z","level":"info","event":"log","service":"app","instance":"0a4710781491","logger":"uvicorn.error","message":"Started server process [1]"}
+app-1  | {"ts":"2026-12-01T18:55:54.608Z","level":"info","event":"log","service":"app","instance":"0a4710781491","logger":"uvicorn.error","message":"Waiting for application startup."}

@@ -42,12 +42,20 @@ export const options = {
     },
   },
   // Always-true limits: declaring a threshold on a tagged submetric is what
-  // makes k6 include the measure-only numbers in the summary export.
+  // makes k6 include the measure-only numbers in the summary export. The
+  // per-`kind` entries export the create/redirect split; Stage 2's JSON has
+  // only the combined metric, so the split starts at Stage 3.
   thresholds: {
     "http_req_duration{scenario:measure}": ["max>=0"],
     "http_req_failed{scenario:measure}": ["rate>=0"],
     "http_reqs{scenario:measure}": ["count>=0"],
     "checks{scenario:measure}": ["rate>=0"],
+    "http_req_duration{scenario:measure,kind:create}": ["max>=0"],
+    "http_req_duration{scenario:measure,kind:redirect}": ["max>=0"],
+    "http_req_failed{scenario:measure,kind:create}": ["rate>=0"],
+    "http_req_failed{scenario:measure,kind:redirect}": ["rate>=0"],
+    "http_reqs{scenario:measure,kind:create}": ["count>=0"],
+    "http_reqs{scenario:measure,kind:redirect}": ["count>=0"],
   },
 };
 
@@ -71,14 +79,19 @@ export function redirectMix() {
     });
     const res = http.post(`${TARGET}/api/urls`, body, {
       headers: { "Content-Type": "application/json" },
+      tags: { kind: "create" },
       responseCallback: expectCreated,
     });
     check(res, { "create is 201": (r) => r.status === 201 });
   } else if (Math.random() < 0.01) {
-    const res = http.get(`${TARGET}/${randomCode()}`, { responseCallback: expectNotFound });
+    const res = http.get(`${TARGET}/${randomCode()}`, {
+      tags: { kind: "redirect" },
+      responseCallback: expectNotFound,
+    });
     check(res, { "unknown is 404": (r) => r.status === 404 });
   } else {
     const res = http.get(`${TARGET}/${codes[zipfRank(codes.length)]}`, {
+      tags: { kind: "redirect" },
       responseCallback: expectRedirect,
     });
     check(res, { "known is 302": (r) => r.status === 302 });

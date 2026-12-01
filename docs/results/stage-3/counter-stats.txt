@@ -1,0 +1,21 @@
+sample at 18:56:25
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+7efabab3531f   build-shortlink-k6-run-fb1045fe2a9b   101.26%   1.364GiB / 5.772GiB   23.64%    47.8MB / 27.9MB   0B / 0B           10
+0a4710781491   build-shortlink-app-1                 102.83%   59.25MiB / 5.772GiB   1.00%     83MB / 102MB      0B / 12.8MB       5
+30cae0d2450b   build-shortlink-redis-1               8.51%     20.39MiB / 5.772GiB   0.34%     152MB / 133MB     5.73MB / 146MB    7
+b6468a6dff24   build-shortlink-postgres-1            11.14%    232.3MiB / 5.772GiB   3.93%     1.77GB / 1.43GB   55.2MB / 6.67GB   16
+
+sample at 18:56:42
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+7efabab3531f   build-shortlink-k6-run-fb1045fe2a9b   35.23%    1.934GiB / 5.772GiB   33.51%    77.4MB / 45.2MB   0B / 0B           10
+0a4710781491   build-shortlink-app-1                 103.82%   59.49MiB / 5.772GiB   1.01%     126MB / 155MB     0B / 12.8MB       5
+30cae0d2450b   build-shortlink-redis-1               8.78%     22.48MiB / 5.772GiB   0.38%     168MB / 148MB     5.79MB / 149MB    7
+b6468a6dff24   build-shortlink-postgres-1            8.43%     232.3MiB / 5.772GiB   3.93%     1.77GB / 1.44GB   55.2MB / 6.69GB   16
+
+sample at 18:56:59
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O        PIDS
+7efabab3531f   build-shortlink-k6-run-fb1045fe2a9b   36.47%    2.529GiB / 5.772GiB   43.82%    105MB / 61.5MB    0B / 0B          10
+0a4710781491   build-shortlink-app-1                 102.96%   59.49MiB / 5.772GiB   1.01%     166MB / 204MB     0B / 12.8MB      5
+30cae0d2450b   build-shortlink-redis-1               8.71%     26.27MiB / 5.772GiB   0.44%     185MB / 165MB     5.87MB / 163MB   7
+b6468a6dff24   build-shortlink-postgres-1            9.31%     232.3MiB / 5.772GiB   3.93%     1.78GB / 1.45GB   55.2MB / 6.7GB   16
+
