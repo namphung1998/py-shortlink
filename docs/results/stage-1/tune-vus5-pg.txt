@@ -1,0 +1,11 @@
+ calls  | mean_exec_ms |                                                                       query                                                                       
+--------+--------------+---------------------------------------------------------------------------------------------------------------------------------------------------
+ 481717 |        0.001 | RESET ALL
+ 481717 |        0.000 | CLOSE ALL
+ 481717 |        0.000 | SELECT pg_advisory_unlock_all()
+ 481717 |        0.000 | UNLISTEN *
+ 476911 |        0.005 | SELECT id, code, long_url, is_custom, created_at, expires_at FROM links WHERE code = $1
+   4821 |        0.020 | INSERT INTO links (code, long_url, is_custom, expires_at) VALUES ($1, $2, $3, $4) RETURNING id, code, long_url, is_custom, created_at, expires_at
+      1 |        0.048 | SELECT pg_stat_statements_reset()
+(7 rows)
+

@@ -1,0 +1,10 @@
+.venv
+.git
+.superpowers
+.worktrees
+.pytest_cache
+.ruff_cache
+docs/results
+loadtest/data
+__pycache__
+*.pyc

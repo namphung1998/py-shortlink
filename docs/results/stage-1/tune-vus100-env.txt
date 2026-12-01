@@ -1,0 +1,15 @@
+date: 2026-12-01T00:44:37Z
+git: c2abda0-dirty
+stage: 1
+label: tune-vus100
+TARGET: http://app:8000
+VUS: 100
+DURATION: 60s
+WARMUP: 15s
+SEED_COUNT: 1000000
+LOG_REQUESTS: false
+LOG_LEVEL: warning
+DURING_CMD: 
+
+PROFILE    STATUS     ARCH       CPUS    MEMORY    DISK      RUNTIME    ADDRESS
+default    Running    aarch64    4       6GiB      100GiB    docker     

@@ -18,3 +18,22 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://shortlink:shortlink@postgres:5432/shortlink
+      LOG_REQUESTS: ${LOG_REQUESTS:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "8080:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  k6:
+    image: grafana/k6
+    profiles: ["loadtest"]
+    volumes:
+      - ./loadtest:/loadtest
+      - ./docs/results:/results

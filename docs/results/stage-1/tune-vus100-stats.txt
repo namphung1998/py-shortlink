@@ -1,0 +1,18 @@
+sample at 00:43:51
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+f9191ffcff56   build-shortlink-k6-run-412d099d35e0   39.24%    1.167GiB / 5.772GiB   20.22%    51.5MB / 28.6MB   0B / 0B           9
+017cc3df0438   build-shortlink-app-1                 100.65%   51.66MiB / 5.772GiB   0.87%     105MB / 109MB     0B / 10.1MB       5
+b6468a6dff24   build-shortlink-postgres-1            26.63%    238.9MiB / 5.772GiB   4.04%     1.02GB / 852MB    53.7MB / 3.56GB   16
+
+sample at 00:44:08
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+f9191ffcff56   build-shortlink-k6-run-412d099d35e0   39.68%    1.583GiB / 5.772GiB   27.42%    81.8MB / 45.3MB   0B / 0B           9
+017cc3df0438   build-shortlink-app-1                 102.08%   51.41MiB / 5.772GiB   0.87%     159MB / 165MB     0B / 10.1MB       5
+b6468a6dff24   build-shortlink-postgres-1            26.22%    238.9MiB / 5.772GiB   4.04%     1.05GB / 893MB    53.7MB / 3.58GB   16
+
+sample at 00:44:25
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O         PIDS
+f9191ffcff56   build-shortlink-k6-run-412d099d35e0   95.11%    2.067GiB / 5.772GiB   35.81%    109MB / 60.3MB   0B / 0B           10
+017cc3df0438   build-shortlink-app-1                 99.21%    51.68MiB / 5.772GiB   0.87%     216MB / 224MB    0B / 10.1MB       5
+b6468a6dff24   build-shortlink-postgres-1            25.96%    238.9MiB / 5.772GiB   4.04%     1.07GB / 930MB   53.7MB / 3.59GB   16
+
