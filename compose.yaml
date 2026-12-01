@@ -45,6 +45,24 @@ services:
       redis:
         condition: service_healthy
 
+  cleanup:
+    build: .
+    command: ["python", "-m", "shortlink.cleanup"]
+    environment:
+      DATABASE_URL: postgresql://shortlink:shortlink@postgres:5432/shortlink
+      REDIS_URL: redis://redis:6379/0
+      DB_POOL_MAX: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    # The worker does not migrate: it starts after the app has, and survives a
+    # failing drain anyway.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+
   nginx:
     image: nginx:1.27
     ports:
