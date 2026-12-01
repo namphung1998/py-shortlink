@@ -1,0 +1,2 @@
+postgres-1  | 2026-12-01 19:59:44.350 UTC [27] LOG:  checkpoint complete: wrote 2334 buffers (14.2%); 0 WAL file(s) added, 0 removed, 33 recycled; write=31.540 s, sync=0.303 s, total=31.872 s; sync files=10, longest=0.175 s, average=0.031 s; distance=536990 kB, estimate=543923 kB; lsn=1/D4060920, redo lsn=1/B6066448
+postgres-1  | 2026-12-01 19:59:59.010 UTC [27] LOG:  checkpoint starting: wal

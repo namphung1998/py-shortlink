@@ -1,0 +1,147 @@
+Power state, settings and end state (hand-recorded)
+===================================================
+Hand-recorded: scripts/loadtest.sh does not produce this file. I read these
+values by hand around the runs on 2026-12-01 and pasted the output.
+
+Power state, checked before each run and once after the last one. All runs were
+on AC power with Low Power Mode off, the state Stages 1-4 ran in.
+
+=== before bigdelete 2026-12-01T19:51:01Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	100%; finishing charge; 0:00 remaining present: true
+ lowpowermode         0
+
+=== before batched, first attempt (discarded, see stage-5.md) 2026-12-01T19:53:14Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	100%; finishing charge; 0:00 remaining present: true
+ lowpowermode         0
+
+=== before batched, retry (the run committed here) 2026-12-01T19:58:37Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	100%; charged; 0:00 remaining present: true
+ lowpowermode         0
+
+=== after batched (last run) 2026-12-01T20:01:13Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	100%; charged; 0:00 remaining present: true
+ lowpowermode         0
+
+
+VM (also in every *-env.txt)
+
+$ colima list
+PROFILE    STATUS     ARCH       CPUS    MEMORY    DISK      RUNTIME    ADDRESS
+default    Running    aarch64    4       6GiB      100GiB    docker
+
+
+Postgres settings the note cites
+
+$ docker-compose exec -T postgres psql -U shortlink -d shortlink \
+    -c "SHOW log_lock_waits" -c "SHOW deadlock_timeout" \
+    -c "SHOW max_wal_size" -c "SHOW checkpoint_timeout"
+ log_lock_waits
+----------------
+ on
+
+ deadlock_timeout
+------------------
+ 1s
+
+ max_wal_size
+--------------
+ 1GB
+
+ checkpoint_timeout
+--------------------
+ 5min
+
+
+Autovacuum of the links table, read after each drain (pg_stat_user_tables)
+
+=== at 2026-12-01T19:55:52Z (after the discarded first batched attempt, whose
+    drain deleted 2,000,000 rows between 19:54:05 and 19:54:11)
+ relname | n_live_tup | n_dead_tup |        last_autovacuum        | autovacuum_count
+ links   |    1001681 |          0 | 2026-12-01 19:55:04.04092+00  |               24
+
+=== at 2026-12-01T20:01:13Z (after the batched run committed here, whose drain
+    deleted 2,000,000 rows between 19:59:37 and 19:59:44)
+ relname | n_live_tup | n_dead_tup |        last_autovacuum        | autovacuum_count
+ links   |    1005193 |          0 | 2026-12-01 20:00:05.982804+00 |               25
+
+  The committed batched run's measure window was 19:59:32-20:00:32Z, so that
+  vacuum ran inside it, about 26 s before k6 stopped (20:00:32 - 20:00:05.98)
+  and about 22 s after the drain's last batch (19:59:44.31). `last_autovacuum`
+  is the completion time of the last automatic vacuum; autovacuum is not logged
+  (log_autovacuum_min_duration is at its default, -1), so the vacuum's start
+  time is not recorded. The matching postgres CPU sample is in
+  batched-stats.txt: 24.32% at 20:00:04, against 10.93% and 11.65% in the
+  samples on either side.
+  The bigdelete run's three postgres samples (10.41% / 10.55% / 10.34% at
+  19:52:14, 19:52:31, 19:52:48) show no such spike, but they are 17 s apart,
+  so that run's window (19:51:59-19:52:59) cannot be shown to have been
+  vacuum-free.
+
+
+Table size and rows after both runs
+
+$ docker-compose exec -T postgres psql -U shortlink -d shortlink \
+    -c "SELECT pg_size_pretty(pg_total_relation_size('links')) AS total,
+               pg_size_pretty(pg_relation_size('links')) AS heap" \
+    -c "SELECT count(*) AS rows, count(*) FILTER (WHERE expires_at < now()) AS expired FROM links"
+ total  |  heap
+--------+--------
+ 438 MB | 281 MB
+
+  rows   | expired
+---------+---------
+ 1004302 |       0
+
+  The 2,000,000 expired rows seeded for each run are gone in both cases; the
+  438 MB total is what 3,000,000 rows plus two rounds of 2,000,000 dead tuples
+  and their vacuum leave behind.
+
+
+Redis error replies at the end of the session
+
+$ docker-compose exec -T redis redis-cli INFO errorstats
+# Errorstats
+errorstat_ERR:count=25
+
+  The same unexplained ERR that Stage 3 (24) and Stage 4 (24, 41, 68) saw; this
+  run's own *-redis.txt reports total_error_replies 25. Not attributed here
+  either.
+
+
+End state of the stack
+
+$ docker-compose ps --services --filter status=running
+app
+cleanup
+nginx
+postgres
+redis
+
+  cleanup is running: the batched run started it and nothing stopped it after.
+
+
+App log for the committed batched run, captured 2026-12-01T20:11:48Z
+
+Captured long after the run, but from the container the run itself created and
+which was still running when I read it, so the slice is that run's whole log.
+
+$ docker-compose ps -q app
+4a21e3eb0db1b2c272ece218322bdbb834fbc3adde921697cb7eaf2dd76df6f5
+$ docker inspect -f 'started={{.State.StartedAt}} image={{.Config.Image}}' \
+    "$(docker-compose ps -q app)"
+started=2026-12-01T19:59:15.557770431Z image=build-shortlink-app
+$ docker-compose logs --no-color --since "2026-12-01T19:58:40Z" app
+app-1  | {"ts":"2026-12-01T19:59:16.427Z","level":"info","event":"log","service":"app","instance":"4a21e3eb0db1","logger":"uvicorn.error","message":"Started server process [1]"}
+app-1  | {"ts":"2026-12-01T19:59:16.427Z","level":"info","event":"log","service":"app","instance":"4a21e3eb0db1","logger":"uvicorn.error","message":"Waiting for application startup."}
+
+  The container started at 19:59:15, before k6 (19:59:17), and has logged
+  nothing since; `batched-env.txt` shows LOG_REQUESTS=false and
+  LOG_LEVEL=warning for it, so a warning or error during the run would appear
+  here. There is none — in particular none at the time of the single failed
+  `unknown is 404` check in the warm-up — but the app also logs nothing for a
+  request that returns an unexpected status code, so this slice cannot say
+  which status that probe got.

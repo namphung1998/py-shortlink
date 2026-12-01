@@ -1,0 +1,11 @@
+--- 20 s after k6 started, at 2026-12-01T19:59:37Z
+expired rows: 2000000
+wal_bytes: 7370698604
+--- DURING_CMD: LOG_LEVEL=info docker-compose up -d --no-deps cleanup
+ Container build-shortlink-cleanup-1 Starting 
+ Container build-shortlink-cleanup-1 Started 
+--- DURING_CMD exited with status 0 at 2026-12-01T19:59:37Z
+--- after the run, at 2026-12-01T20:00:33Z
+expired rows: 0
+wal_bytes: 7858515728
+still waiting for lines since k6 started: 0

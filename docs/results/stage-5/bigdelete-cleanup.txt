@@ -1,0 +1,7 @@
+{
+  "batches": 0,
+  "deleted": null,
+  "duration_ms": null,
+  "first_ts": null,
+  "last_ts": null
+}

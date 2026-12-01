@@ -1,0 +1,12 @@
+--- 20 s after k6 started, at 2026-12-01T19:52:04Z
+expired rows: 2000000
+wal_bytes: 4844991760
+--- DURING_CMD: docker-compose exec -T postgres psql -U shortlink -d shortlink -c "\timing" -c "DELETE FROM links WHERE expires_at < now()"
+Timing is on.
+DELETE 2000000
+Time: 850.838 ms
+--- DURING_CMD exited with status 0 at 2026-12-01T19:52:05Z
+--- after the run, at 2026-12-01T19:53:00Z
+expired rows: 0
+wal_bytes: 5065416770
+still waiting for lines since k6 started: 0

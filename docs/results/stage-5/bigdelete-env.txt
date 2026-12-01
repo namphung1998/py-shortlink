@@ -1,0 +1,21 @@
+date: 2026-12-01T19:53:01Z
+git: f796f87-dirty
+stage: 5
+label: bigdelete
+TARGET: http://nginx:8080
+REPLICAS: 1
+app containers running: 1
+VUS: 25
+DURATION: 60s
+WARMUP: 15s
+SEED_COUNT: 1000000
+SEED_EXPIRED: 2000000
+LOG_REQUESTS: false
+LOG_LEVEL: warning
+DURING_CMD: docker-compose exec -T postgres psql -U shortlink -d shortlink -c "\timing" -c "DELETE FROM links WHERE expires_at < now()"
+DURING_DELAY: 20
+DURING_EXIT: 0
+STATS_EXIT: 0
+
+PROFILE    STATUS     ARCH       CPUS    MEMORY    DISK      RUNTIME    ADDRESS
+default    Running    aarch64    4       6GiB      100GiB    docker     

@@ -1,0 +1,21 @@
+date: 2026-12-01T20:00:33Z
+git: f796f87-dirty
+stage: 5
+label: batched
+TARGET: http://nginx:8080
+REPLICAS: 1
+app containers running: 1
+VUS: 25
+DURATION: 60s
+WARMUP: 15s
+SEED_COUNT: 1000000
+SEED_EXPIRED: 2000000
+LOG_REQUESTS: false
+LOG_LEVEL: warning
+DURING_CMD: LOG_LEVEL=info docker-compose up -d --no-deps cleanup
+DURING_DELAY: 20
+DURING_EXIT: 0
+STATS_EXIT: 0
+
+PROFILE    STATUS     ARCH       CPUS    MEMORY    DISK      RUNTIME    ADDRESS
+default    Running    aarch64    4       6GiB      100GiB    docker     
