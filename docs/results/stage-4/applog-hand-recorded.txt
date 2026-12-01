@@ -1,0 +1,20 @@
+App log during a load run (hand-recorded)
+=========================================
+Hand-recorded: scripts/loadtest.sh does not produce this file. I ran the
+commands below by hand on 2026-12-01 and pasted the output.
+
+The four measurement runs' app containers were replaced by later runs before
+their logs were copied, so this is a re-run at the same settings
+(`REPLICAS=1 scripts/loadtest.sh 4 logcheck`, LOG_REQUESTS=false,
+LOG_LEVEL=warning, its k6/pg/redis files discarded afterwards), read
+immediately after the run:
+
+$ docker-compose logs app 2>/dev/null | grep '^.*{' | sed 's/^[^{]*//' \
+    | jq -r '.level + " " + .event' | sort | uniq -c
+   2 info log
+
+  Two `info` lines with no `event` field: uvicorn's own startup lines, written
+  before the lifespan calls `configure_logging` (which then applies
+  LOG_LEVEL=warning). For the whole run there is no `warning`, no `error`, and
+  no `http_request` line: request logging is off during load tests
+  (LOG_REQUESTS=false), and nothing degraded.

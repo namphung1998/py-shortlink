@@ -1,0 +1,59 @@
+Review Focus 1: replicas starting at once all run migrations (hand-recorded)
+============================================================================
+Hand-recorded: scripts/loadtest.sh does not produce this file. I ran the
+commands below by hand on 2026-12-01 and pasted their output.
+
+The load runs' own scale-ups start on an already-migrated database, so they
+only show "4 startups, 0 migration_applied". To show what happens when the
+migrations are actually pending, four containers of the same `app` image were
+started concurrently against a fresh, empty database.
+
+$ docker-compose exec -T postgres psql -U shortlink -d postgres \
+    -c "DROP DATABASE IF EXISTS shortlink_migcheck" -c "CREATE DATABASE shortlink_migcheck"
+
+$ for i in 1 2 3 4; do
+    (docker-compose run --rm --name "migcheck-$i" \
+       -e DATABASE_URL=postgresql://shortlink:shortlink@postgres:5432/shortlink_migcheck \
+       app > "/tmp/s4/migcheck-$i.log" 2>&1 &)
+  done
+$ sleep 20
+$ docker ps --format '{{.Names}} {{.Status}}' | grep migcheck
+migcheck-4 Up 19 seconds
+migcheck-3 Up 19 seconds
+migcheck-2 Up 19 seconds
+migcheck-1 Up 19 seconds
+
+$ cat /tmp/s4/migcheck-*.log | grep '^{' \
+    | jq -r 'select(.event=="migration_applied" or .event=="startup") | .event + " " + .instance + " " + (.filename // .version)' | sort | uniq -c
+   1 migration_applied 7fe3bd5bee37 001_create_links.sql
+   1 migration_applied 7fe3bd5bee37 002_app_assigned_ids.sql
+   1 startup 19c54b3f2f4e 0.1.0
+   1 startup 7fe3bd5bee37 0.1.0
+   1 startup 88e6d45aa2eb 0.1.0
+   1 startup dde3b27005dd 0.1.0
+
+Raw lines, in order (from the four logs concatenated):
+
+{"ts":"2026-12-01T19:10:09.802Z","level":"info","event":"migration_applied","service":"app","instance":"7fe3bd5bee37","logger":"shortlink.migrate","filename":"001_create_links.sql"}
+{"ts":"2026-12-01T19:10:09.803Z","level":"info","event":"migration_applied","service":"app","instance":"7fe3bd5bee37","logger":"shortlink.migrate","filename":"002_app_assigned_ids.sql"}
+{"ts":"2026-12-01T19:10:09.806Z","level":"info","event":"startup","service":"app","instance":"7fe3bd5bee37","logger":"shortlink.app","version":"0.1.0"}
+{"ts":"2026-12-01T19:10:09.848Z","level":"info","event":"startup","service":"app","instance":"88e6d45aa2eb","logger":"shortlink.app","version":"0.1.0"}
+{"ts":"2026-12-01T19:10:09.860Z","level":"info","event":"startup","service":"app","instance":"19c54b3f2f4e","logger":"shortlink.app","version":"0.1.0"}
+{"ts":"2026-12-01T19:10:09.909Z","level":"info","event":"startup","service":"app","instance":"dde3b27005dd","logger":"shortlink.app","version":"0.1.0"}
+
+  Two migration files pending, four replicas starting: 2 `migration_applied`
+  lines, not 8, and both from one instance. The other three logged `startup`
+  45, 54 and 106 ms after the second `migration_applied` line (.803Z), i.e. they
+  waited on the session advisory lock in `shortlink.migrate.migrate` and then
+  found nothing to apply.
+
+$ docker-compose exec -T postgres psql -U shortlink -d shortlink_migcheck \
+    -c "select filename, applied_at from schema_migrations order by filename"
+         filename         |          applied_at
+--------------------------+-------------------------------
+ 001_create_links.sql     | 2026-12-01 19:10:09.799715+00
+ 002_app_assigned_ids.sql | 2026-12-01 19:10:09.802315+00
+(2 rows)
+
+Cleanup: `docker rm -f migcheck-1 migcheck-2 migcheck-3 migcheck-4`,
+`DROP DATABASE shortlink_migcheck`.

@@ -1,0 +1,27 @@
+sample at 19:13:28
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+119975eab21d   build-shortlink-k6-run-b8ef66900540   179.37%   1.842GiB / 5.772GiB   31.91%    80.3MB / 39.9MB   0B / 0B           12
+e075702fdd3b   build-shortlink-nginx-1               18.93%    2.961MiB / 5.772GiB   0.05%     110MB / 131MB     0B / 12.3kB       2
+98ccb8d9d986   build-shortlink-app-1                 78.71%    59.16MiB / 5.772GiB   1.00%     62.5MB / 71.3MB   0B / 13MB         5
+644415dacc54   build-shortlink-app-2                 74.70%    59.36MiB / 5.772GiB   1.00%     62.4MB / 71.1MB   0B / 13MB         5
+30cae0d2450b   build-shortlink-redis-1               11.50%    24.91MiB / 5.772GiB   0.42%     306MB / 272MB     6.89MB / 244MB    8
+b6468a6dff24   build-shortlink-postgres-1            19.68%    260.6MiB / 5.772GiB   4.41%     1.97GB / 1.54GB   55.5MB / 7.75GB   26
+
+sample at 19:13:46
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+119975eab21d   build-shortlink-k6-run-b8ef66900540   62.48%    2.414GiB / 5.772GiB   41.82%    117MB / 58.3MB    0B / 0B           12
+e075702fdd3b   build-shortlink-nginx-1               17.72%    3.012MiB / 5.772GiB   0.05%     164MB / 195MB     0B / 12.3kB       2
+98ccb8d9d986   build-shortlink-app-1                 96.05%    59.14MiB / 5.772GiB   1.00%     89.3MB / 102MB    0B / 13MB         5
+644415dacc54   build-shortlink-app-2                 95.10%    59.14MiB / 5.772GiB   1.00%     89.3MB / 102MB    0B / 13MB         5
+30cae0d2450b   build-shortlink-redis-1               15.22%    26.22MiB / 5.772GiB   0.44%     324MB / 290MB     6.96MB / 248MB    8
+b6468a6dff24   build-shortlink-postgres-1            14.67%    260.6MiB / 5.772GiB   4.41%     1.98GB / 1.55GB   55.5MB / 7.77GB   26
+
+sample at 19:14:03
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+119975eab21d   build-shortlink-k6-run-b8ef66900540   78.83%    2.93GiB / 5.772GiB    50.77%    150MB / 74.6MB    0B / 0B           13
+e075702fdd3b   build-shortlink-nginx-1               18.68%    3.035MiB / 5.772GiB   0.05%     213MB / 253MB     0B / 12.3kB       2
+98ccb8d9d986   build-shortlink-app-1                 93.68%    59.07MiB / 5.772GiB   1.00%     114MB / 130MB     0B / 13MB         5
+644415dacc54   build-shortlink-app-2                 97.63%    59.02MiB / 5.772GiB   1.00%     114MB / 130MB     0B / 13MB         5
+30cae0d2450b   build-shortlink-redis-1               14.69%    32.19MiB / 5.772GiB   0.54%     341MB / 307MB     7.02MB / 252MB    8
+b6468a6dff24   build-shortlink-postgres-1            15.44%    257.5MiB / 5.772GiB   4.36%     1.99GB / 1.56GB   55.5MB / 7.78GB   26
+

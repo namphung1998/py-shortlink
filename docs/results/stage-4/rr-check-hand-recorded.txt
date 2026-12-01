@@ -1,0 +1,63 @@
+Step 3: round-robin and request IDs through nginx (hand-recorded)
+==================================================================
+Hand-recorded: scripts/loadtest.sh does not produce this file. I ran the
+commands below by hand on 2026-12-01 and pasted their output.
+
+Setup: `docker-compose up -d postgres redis`,
+`docker-compose build app`,
+`docker-compose run --rm app python -m shortlink.migrate`,
+`docker-compose up -d --scale app=3 app`,
+`docker-compose up -d --force-recreate --no-deps nginx`.
+`app` ran with its defaults here: LOG_REQUESTS=true, LOG_LEVEL=info, so every
+request wrote one `http_request` line.
+
+$ docker-compose exec -T nginx nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+
+$ docker-compose ps -q app | wc -l
+3
+
+$ curl -s -D- -o /dev/null localhost:8080/health
+HTTP/1.1 200 OK
+Server: nginx/1.27.5
+Date: Tue, 01 Dec 2026 19:10:06 GMT
+Content-Type: application/json
+Content-Length: 15
+Connection: keep-alive
+x-request-id: 533dd514691c1779faa0efaf2491a975
+
+  x-request-id is 32 hex characters: nginx's $request_id, echoed by the app.
+
+$ for i in $(seq 1 30); do curl -s -o /dev/null -w "%{http_code} " localhost:8080/health; done
+200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200
+
+$ docker-compose logs app 2>/dev/null | grep '^.*{' | sed 's/^[^{]*//' \
+    | jq -r 'select(.event=="http_request") | .instance' | sort | uniq -c
+  10 5b2d326e2279
+  10 eb6f591f0511
+  10 ec14570f36ae
+
+  3 instances, 10 requests each: round-robin over the 3 replicas.
+
+$ docker-compose logs app 2>/dev/null | grep '^.*{' | sed 's/^[^{]*//' \
+    | jq -r 'select(.event=="http_request") | .request_id' | awk '{print length($0)}' | sort | uniq -c
+  30 32
+
+  Every one of the 30 lines carries a 32-character request_id, i.e. the one
+  nginx set (the app's own fallback is 16 hex characters).
+
+A 4-replica start (LOG_LEVEL=info, nothing left to migrate) from the same
+session, after `docker-compose up -d --scale app=4 --force-recreate app` and
+`docker-compose up -d --force-recreate --no-deps nginx`, then 8 curls:
+
+$ docker-compose logs app 2>/dev/null | grep '^.*{' | sed 's/^[^{]*//' \
+    | jq -r 'select(.event=="startup" or .event=="migration_applied") | .event + " " + .instance' | sort | uniq -c
+   1 startup 12ad65f8a2e7
+   1 startup 18fb5719998c
+   1 startup 9bf8cca7ca70
+   1 startup c2a4588d1d02
+
+  4 startups, 0 `migration_applied`: all four replicas ran the migration step
+  and found `schema_migrations` complete (see migrate-check-hand-recorded.txt
+  for the pending-migrations case).

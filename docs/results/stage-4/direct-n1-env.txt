@@ -1,0 +1,17 @@
+date: 2026-12-01T19:17:34Z
+git: 615bced-dirty
+stage: 4
+label: direct-n1
+TARGET: http://app:8000
+REPLICAS: 1
+app containers running: 1
+VUS: 25
+DURATION: 60s
+WARMUP: 15s
+SEED_COUNT: 1000000
+LOG_REQUESTS: false
+LOG_LEVEL: warning
+DURING_CMD: 
+
+PROFILE    STATUS     ARCH       CPUS    MEMORY    DISK      RUNTIME    ADDRESS
+default    Running    aarch64    4       6GiB      100GiB    docker     

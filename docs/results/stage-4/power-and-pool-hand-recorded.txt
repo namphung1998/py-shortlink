@@ -1,0 +1,89 @@
+Power state and pool sizing (hand-recorded)
+============================================
+Hand-recorded: scripts/loadtest.sh does not produce this file. I read these
+values by hand around the runs on 2026-12-01 and pasted the output.
+
+Power state, checked before each run and once after the last one. All four
+runs were on AC power with Low Power Mode off, the state Stages 1-3 ran in.
+
+=== before n1 2026-12-01T19:11:05Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	91%; charging; 0:33 remaining present: true
+ lowpowermode         0
+
+=== before n2 2026-12-01T19:12:44Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	92%; charging; 0:33 remaining present: true
+ lowpowermode         0
+
+=== before n4 2026-12-01T19:14:18Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	92%; charging; 0:36 remaining present: true
+ lowpowermode         0
+
+=== before direct-n1 2026-12-01T19:16:04Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	92%; charging; 0:38 remaining present: true
+ lowpowermode         0
+
+=== after direct-n1 (last run) 2026-12-01T19:19:23Z
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=21823587)	94%; charging; 0:27 remaining present: true
+ lowpowermode         0
+
+
+Pool sizing (after the runs, with `app` scaled to 4)
+
+$ docker-compose exec -T postgres psql -U shortlink -d shortlink \
+    -c "SHOW max_connections" -c "SHOW superuser_reserved_connections" \
+    -c "select count(*) as backends_now from pg_stat_activity"
+ max_connections
+-----------------
+ 100
+(1 row)
+
+ superuser_reserved_connections
+--------------------------------
+ 3
+(1 row)
+
+ backends_now
+--------------
+           16
+(1 row)
+
+$ docker exec "$(docker-compose ps -q app | head -1)" python -c \
+    "from shortlink.config import Settings; s=Settings.from_env(); print('db_pool_min', s.db_pool_min, 'db_pool_max', s.db_pool_max)"
+db_pool_min 1 db_pool_max 10
+
+$ docker-compose exec -T postgres psql -U shortlink -d shortlink \
+    -c "select datname, count(*) as backends from pg_stat_activity group by datname order by backends desc"
+  datname  | backends
+-----------+----------
+           |        5
+ shortlink |        5
+(2 rows)
+
+  At rest with 4 replicas: 5 shortlink backends (each replica's pool starts at
+  min_size=1 and grows on demand, so idle replicas hold one connection each,
+  plus the psql session). The 40-connection figure in stage-4.md is the
+  worst case: 4 replicas x max_size 10.
+
+
+Redis error replies after the last run
+
+$ docker-compose exec -T redis redis-cli INFO errorstats
+# Errorstats
+errorstat_ERR:count=24
+
+  The same number Stage 3 reported, type ERR, cause not identified.
+
+
+nginx worker count (after the runs)
+
+$ docker-compose exec -T nginx sh -c 'ls /proc | grep -E "^[0-9]+$" | while read p; do tr "\\0" " " < /proc/$p/cmdline; echo; done'
+nginx: master process nginx -g daemon off; 
+nginx: worker process 
+
+  One master and one worker: this config replaces the image's nginx.conf,
+  so nginx runs on its compiled default of one worker process.
