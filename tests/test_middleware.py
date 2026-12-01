@@ -53,7 +53,7 @@ async def test_request_id_is_reset_after_request(client):
 
 
 async def test_unhandled_error_returns_500_and_is_logged(client, monkeypatch, capsys):
-    async def broken_create_link(pool, req):
+    async def broken_create_link(pool, req, allocator):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(app_module, "create_link", broken_create_link)

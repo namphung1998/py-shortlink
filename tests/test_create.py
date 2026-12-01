@@ -4,8 +4,18 @@ import json
 import asyncpg
 
 from shortlink import links
+from shortlink.codes import code_for_id
+from shortlink.ids import COUNTER_KEY, IdAllocator
 
 URL = "https://example.com/x"
+INSERT_LINK = "INSERT INTO links (id, code, long_url) VALUES ($1, $2, 'https://example.com/x')"
+
+
+def log_lines(capsys, event: str) -> list[dict]:
+    lines = [
+        json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")
+    ]
+    return [line for line in lines if line["event"] == event]
 
 
 async def test_create_generated(client):
@@ -69,7 +79,7 @@ async def test_concurrent_same_alias_one_wins(client):
 
 
 async def test_collision_retries_then_503(client, monkeypatch):
-    monkeypatch.setattr(links, "random_code", lambda: "AAAAAAA")
+    monkeypatch.setattr(links, "code_for_id", lambda _: "AAAAAAA")
     first = await client.post("/api/urls", json={"url": URL})
     second = await client.post("/api/urls", json={"url": "https://other.com"})
     assert first.status_code == 201
@@ -78,7 +88,7 @@ async def test_collision_retries_then_503(client, monkeypatch):
 
 
 async def test_collision_retry_is_logged_five_times(client, monkeypatch, capsys):
-    monkeypatch.setattr(links, "random_code", lambda: "AAAAAAA")
+    monkeypatch.setattr(links, "code_for_id", lambda _: "AAAAAAA")
     await client.post("/api/urls", json={"url": URL})
     capsys.readouterr()
     await client.post("/api/urls", json={"url": "https://other.com"})
@@ -110,11 +120,71 @@ async def test_link_created_log_has_no_long_url(client, capsys):
     assert created["request_id"]
 
 
-async def test_get_link_returns_stored_link_or_none(pool):
-    created = await links.create_link(pool, links.CreateLinkRequest(url=URL, alias="my-link"))
+async def test_get_link_returns_stored_link_or_none(pool, redis):
+    allocator = IdAllocator(redis, pool, 10)
+    created = await links.create_link(
+        pool, links.CreateLinkRequest(url=URL, alias="my-link"), allocator
+    )
     assert created.is_custom is True and created.long_url == URL
     assert await links.get_link(pool, "my-link") == created
     assert await links.get_link(pool, "nope123") is None
+
+
+async def test_concurrent_generated_creates_unique(client):
+    responses = await asyncio.gather(
+        *(client.post("/api/urls", json={"url": URL}) for _ in range(200))
+    )
+    assert all(response.status_code == 201 for response in responses)
+    codes = [response.json()["code"] for response in responses]
+    assert len(set(codes)) == 200
+
+
+async def test_generated_code_skips_existing_alias(client, redis, capsys):
+    await redis.set(COUNTER_KEY, 41_000)  # the next block starts at 41_001
+    taken = code_for_id(41_002)  # the alias path consumes id 41_001
+    alias = await client.post("/api/urls", json={"url": "https://e.com", "alias": taken})
+    assert alias.status_code == 201
+    capsys.readouterr()
+
+    generated = await client.post("/api/urls", json={"url": "https://e.com"})
+
+    assert generated.status_code == 201
+    assert generated.json()["code"] != taken
+    (retry,) = log_lines(capsys, "code_collision_retry")
+    assert retry["attempt"] == 1
+
+
+async def test_create_503_when_redis_down(client_redis_down, pool):
+    r = await client_redis_down.post("/api/urls", json={"url": URL})
+    assert r.status_code == 503
+    assert r.json() == {"detail": "could not allocate a short code"}
+
+    # The app still starts and redirects with Redis down: no reconcile in the lifespan.
+    await pool.execute(INSERT_LINK, 1, "down001")
+    redirect = await client_redis_down.get("/down001")
+    assert redirect.status_code == 302
+
+
+async def test_pkey_collision_triggers_reconcile(client, redis, pool, capsys):
+    await redis.set(COUNTER_KEY, 41_000)  # reconcile keeps it: the table is empty
+    first = await client.post("/api/urls", json={"url": URL})
+    assert first.status_code == 201
+    # Rows past the block the first create reserved, as if Redis had lost the counter.
+    await pool.execute(
+        "INSERT INTO links (id, code, long_url) "
+        "SELECT id, 'x' || id, 'https://e.com/x' FROM generate_series(41_002, 43_000) AS id"
+    )
+    await redis.set(COUNTER_KEY, 0)
+    capsys.readouterr()
+
+    r = await client.post("/api/urls", json={"url": URL})
+
+    assert r.status_code == 201
+    new_id = await pool.fetchval("SELECT id FROM links WHERE code = $1", r.json()["code"])
+    assert new_id > 43_000
+    (line,) = log_lines(capsys, "id_counter_reconciled")
+    assert line["level"] == "warning"
+    assert line["old_value"] == 0 and line["new_value"] == 43_000
 
 
 async def test_database_is_empty_at_test_start(settings, client):

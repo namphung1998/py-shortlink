@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from shortlink.cache import LinkCache
 from shortlink.links import Link
 
-INSERT_LINK = "INSERT INTO links (code, long_url, expires_at) VALUES ($1, $2, $3)"
+INSERT_LINK = "INSERT INTO links (id, code, long_url, expires_at) VALUES ($1, $2, $3, $4)"
 
 
 def log_lines(capsys) -> list[dict]:
@@ -34,7 +34,7 @@ async def test_miss_then_hit_skips_db(client, redis, pool):
 
 async def test_cache_ttl_capped_by_expiry(client, redis, pool):
     expires_at = datetime.now(UTC) + timedelta(seconds=30)
-    await pool.execute(INSERT_LINK, "ttl0001", "https://example.com/t", expires_at)
+    await pool.execute(INSERT_LINK, 1, "ttl0001", "https://example.com/t", expires_at)
     assert (await client.get("/ttl0001")).status_code == 302
     assert 1 <= await redis.ttl("link:ttl0001") <= 30
 
@@ -56,7 +56,7 @@ async def test_cached_entry_rechecked_for_expiry(client, redis):
 
 async def test_expired_db_link_410_and_not_cached(client, redis, pool):
     past = datetime.now(UTC) - timedelta(minutes=1)
-    await pool.execute(INSERT_LINK, "gone001", "https://example.com/g", past)
+    await pool.execute(INSERT_LINK, 1, "gone001", "https://example.com/g", past)
     assert (await client.get("/gone001")).status_code == 410
     assert await redis.exists("link:gone001") == 0
 
@@ -69,7 +69,7 @@ async def test_unknown_code_tombstoned(client, redis):
 
 async def test_tombstone_answers_404_without_db(client, redis, pool):
     assert (await client.get("/late001")).status_code == 404
-    await pool.execute(INSERT_LINK, "late001", "https://example.com/l", None)
+    await pool.execute(INSERT_LINK, 1, "late001", "https://example.com/l", None)
     assert (await client.get("/late001")).status_code == 404
 
 
@@ -93,10 +93,10 @@ async def test_cache_hit_and_miss_logged_at_debug(settings, client_for, capsys):
     assert ("cache_hit", code) in events
 
 
-async def test_redirect_works_when_redis_down(client_redis_down, capsys):
-    code = await create(client_redis_down)
+async def test_redirect_works_when_redis_down(client_redis_down, pool, capsys):
+    await pool.execute(INSERT_LINK, 1, "down001", "https://example.com/x", None)
     capsys.readouterr()
-    r = await client_redis_down.get(f"/{code}")
+    r = await client_redis_down.get("/down001")
     assert r.status_code == 302
     assert r.headers["location"] == "https://example.com/x"
     unavailable = [line for line in log_lines(capsys) if line["event"] == "cache_unavailable"]
@@ -105,11 +105,22 @@ async def test_redirect_works_when_redis_down(client_redis_down, capsys):
     assert all(line["exc_type"] for line in unavailable)
 
 
-async def test_create_succeeds_when_redis_down(client_redis_down, capsys):
-    r = await client_redis_down.post("/api/urls", json={"url": "https://example.com/x"})
-    assert r.status_code == 201
-    unavailable = [line for line in log_lines(capsys) if line["event"] == "cache_unavailable"]
-    assert [line["op"] for line in unavailable] == ["delete"]
+async def test_create_succeeds_when_redis_down(
+    client, app, settings, unreachable_redis_url, capsys
+):
+    # The allocator uses the app's own (live) Redis; only the cache points at a dead one.
+    broken = Redis.from_url(unreachable_redis_url, socket_connect_timeout=0.2, socket_timeout=0.2)
+    app.state.cache = LinkCache(
+        broken, settings.link_cache_ttl_seconds, settings.negative_cache_ttl_seconds
+    )
+    try:
+        capsys.readouterr()
+        r = await client.post("/api/urls", json={"url": "https://example.com/x"})
+        assert r.status_code == 201
+        unavailable = [line for line in log_lines(capsys) if line["event"] == "cache_unavailable"]
+        assert [line["op"] for line in unavailable] == ["delete"]
+    finally:
+        await broken.aclose()
 
 
 async def test_health_requires_redis(client_redis_down, capsys):

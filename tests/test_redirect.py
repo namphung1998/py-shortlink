@@ -4,8 +4,8 @@ from datetime import timedelta
 import pytest
 
 INSERT_EXPIRING = (
-    "INSERT INTO links (code, long_url, expires_at) "
-    "VALUES ($1, 'https://example.com/e', now() + $2)"
+    "INSERT INTO links (id, code, long_url, expires_at) "
+    "VALUES ($1, $2, 'https://example.com/e', now() + $3)"
 )
 
 
@@ -23,14 +23,14 @@ async def test_unknown_404(client):
 
 
 async def test_expired_410(client, pool):
-    await pool.execute(INSERT_EXPIRING, "exp0001", timedelta(minutes=-1))
+    await pool.execute(INSERT_EXPIRING, 1, "exp0001", timedelta(minutes=-1))
     r = await client.get("/exp0001")
     assert r.status_code == 410
     assert r.json() == {"detail": "link expired"}
 
 
 async def test_not_yet_expired_302(client, pool):
-    await pool.execute(INSERT_EXPIRING, "exp0002", timedelta(hours=1))
+    await pool.execute(INSERT_EXPIRING, 1, "exp0002", timedelta(hours=1))
     r = await client.get("/exp0002")
     assert r.status_code == 302
     assert r.headers["location"] == "https://example.com/e"

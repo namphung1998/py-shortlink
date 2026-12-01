@@ -14,6 +14,7 @@ from shortlink import __version__
 from shortlink.cache import LinkCache
 from shortlink.config import Settings
 from shortlink.db import create_pool
+from shortlink.ids import IdAllocator
 from shortlink.links import AliasTaken, CodeAllocationFailed, create_link, get_link
 from shortlink.logging import configure_logging, log_event, request_id_var
 from shortlink.migrate import migrate
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings.link_cache_ttl_seconds,
             settings.negative_cache_ttl_seconds,
         )
+        app.state.allocator = IdAllocator(app.state.redis, app.state.pool, settings.id_block_size)
         log_event(app_logger, logging.INFO, "startup", version=__version__)
         try:
             yield
@@ -92,7 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/urls", status_code=201)
     async def post_url(body: CreateLinkRequest, request: Request) -> LinkResponse:
-        link = await create_link(request.app.state.pool, body)
+        link = await create_link(request.app.state.pool, body, request.app.state.allocator)
         # A tombstone from an earlier miss would otherwise hide the new code.
         await request.app.state.cache.delete(link.code)
         return LinkResponse(
