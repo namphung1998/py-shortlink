@@ -17,7 +17,7 @@ TEST_REDIS_URL = "redis://localhost:6379/15"
 SCRATCH_DATABASE = "shortlink_migrate_test"
 
 # Fixtures that talk to the `links` table. A test using any of them starts on a migrated, empty table.
-DATABASE_FIXTURES = {"pool", "client", "client_for"}
+DATABASE_FIXTURES = {"pool", "app", "client", "client_for"}
 
 
 def dsn_for_database(dsn: str, database: str) -> str:
@@ -64,18 +64,32 @@ async def fresh_db_dsn(settings):
 
 
 @asynccontextmanager
-async def running_client(settings: Settings):
-    """An HTTP client talking to a fresh app, with startup and shutdown run."""
+async def running_app(settings: Settings):
+    """A fresh app with startup and shutdown run."""
     app = create_app(settings)
     async with LifespanManager(app):
+        yield app
+
+
+@asynccontextmanager
+async def running_client(settings: Settings):
+    """An HTTP client talking to a fresh app, with startup and shutdown run."""
+    async with running_app(settings) as app:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as http_client:
             yield http_client
 
 
 @pytest.fixture
-async def client(settings, clean_db):
-    async with running_client(settings) as http_client:
+async def app(settings, clean_db):
+    async with running_app(settings) as running:
+        yield running
+
+
+@pytest.fixture
+async def client(app):
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as http_client:
         yield http_client
 
 

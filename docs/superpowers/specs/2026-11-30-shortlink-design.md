@@ -376,6 +376,7 @@ Example:
 | `cleanup_batch` | info | `deleted`, `duration_ms` |
 | `migration_applied` | info | `filename` |
 | `unhandled_error` | error | `request_id`, `exc_type`, `exc` |
+| `health_db_unavailable` | error | `request_id`, `exc_type`, `exc` |
 
 **Request IDs:** use the incoming `X-Request-ID` header if there is one. nginx
 sets it from Stage 4 on. Otherwise generate 16 hex characters. Return it in

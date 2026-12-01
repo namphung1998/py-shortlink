@@ -2,14 +2,16 @@ import logging
 import secrets
 import time
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
+import asyncpg
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from shortlink import __version__
 from shortlink.config import Settings
 from shortlink.db import create_pool
-from shortlink.links import AliasTaken, CodeAllocationFailed, create_link
+from shortlink.links import AliasTaken, CodeAllocationFailed, create_link, get_link
 from shortlink.logging import configure_logging, log_event, request_id_var
 from shortlink.migrate import migrate
 from shortlink.models import CreateLinkRequest, LinkResponse
@@ -78,5 +80,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             url=link.long_url,
             expires_at=link.expires_at,
         )
+
+    @app.get("/health")
+    async def health(request: Request) -> JSONResponse:
+        try:
+            await request.app.state.pool.fetchval("SELECT 1")
+        except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError):
+            log_event(app_logger, logging.ERROR, "health_db_unavailable", exc_info=True)
+            return JSONResponse({"status": "db unavailable"}, status_code=503)
+        return JSONResponse({"status": "ok"})
+
+    # Registered last: `/{code}` matches any single path segment, so `/health`
+    # and `/api/*` must be declared before it.
+    @app.get("/{code}")
+    async def redirect(code: str, request: Request) -> Response:
+        # Postgres text cannot hold NUL; the query would raise and answer 500.
+        link = None if "\x00" in code else await get_link(request.app.state.pool, code)
+        if link is None:
+            return JSONResponse({"detail": "link not found"}, status_code=404)
+        if link.expires_at is not None and link.expires_at <= datetime.now(UTC):
+            return JSONResponse({"detail": "link expired"}, status_code=410)
+        return RedirectResponse(link.long_url, status_code=302)
 
     return app
