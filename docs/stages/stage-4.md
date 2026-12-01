@@ -209,7 +209,7 @@ compiled default of one worker applies; one master and one worker in
 `power-and-pool-hand-recorded.txt`), and at ≤19% of a core that worker had about
 five times the headroom it needed.
 
-**Cross-session: n1 vs Stage 3** (6,784 RPS, p50 2.89, p99 7.61 in
+**Cross-session: n1 vs Stage 3** (6,784 RPS, p50 2.89, p99 7.62 in
 `docs/results/stage-3/counter-k6.json`).
 
 | Metric | Stage 3 | n1 (this session) | Change |
@@ -217,7 +217,7 @@ five times the headroom it needed.
 | RPS | 6,784.1 | 5,806.1 | -14.4% |
 | p50 | 2.89 ms | 3.21 ms | +10.9% |
 | p95 | 6.28 ms | 7.57 ms | +20.5% |
-| p99 | 7.61 ms | 11.26 ms | +47.8% |
+| p99 | 7.62 ms | 11.26 ms | +47.8% |
 
 This is **not** nginx's doing, and `direct-n1` is the evidence: with the proxy
 out of the path the same session measured 5,777.5 RPS, i.e. the same number as
@@ -243,7 +243,7 @@ Each replica's `asyncpg` pool is `min_size=1, max_size=10`
 |---|---|
 | 4 app replicas × `DB_POOL_MAX=10` | 40 |
 | `python -m shortlink.migrate` one-off container | 1 |
-| Stage 5 cleanup process (planned, 2 replicas' worth of headroom) | 2 |
+| Stage 5 cleanup process (planned, `DB_POOL_MAX=2`) | 2 |
 | `psql` checks, `pg_stat_statements` queries, the test suite | ~5 |
 | **worst case** | **48** |
 

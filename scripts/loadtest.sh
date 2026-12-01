@@ -22,6 +22,9 @@
 # since k6 started, for `still waiting for` lock-wait lines) and, if the compose
 # file has a `cleanup` service, <label>-cleanup-log.txt and <label>-cleanup.txt
 # (the worker's log since k6 started, and the per-batch totals from it).
+#
+# Host requirements: docker-compose (with `logs --since`), uv, curl, and jq
+# (jq sums the cleanup worker's batches when DURING_CMD is set).
 set -euo pipefail
 
 STAGE="${1:?usage: scripts/loadtest.sh <stage> [label]}"
@@ -71,8 +74,8 @@ docker-compose run --rm app python -m shortlink.migrate
 # 2a. Stop the cleanup worker before seeding, when the compose file has one. A
 # worker running through the seed would delete the seeded expired rows before
 # the run starts; a run that measures expiry deletes needs them still there.
-# Expect ~10s: the process has no SIGTERM handler, so compose waits out its stop
-# timeout and then kills it (known, deferred in Stage 5).
+# The worker handles SIGTERM, so this takes well under a second (Stage 5's runs
+# predate the handler and waited ~10s for compose's stop timeout).
 if has_service cleanup; then
   docker-compose stop cleanup >/dev/null
 fi
@@ -171,7 +174,9 @@ kill_background_jobs() {
   local pid
   for pid in "$STATS_PID" "$DURING_PID"; do
     if [[ -n "$pid" ]]; then
-      kill "$pid" 2>/dev/null
+      # Under `set -e` a failed kill (job already gone) would end the trap
+      # before the next job is killed.
+      kill "$pid" 2>/dev/null || true
     fi
   done
   return 0

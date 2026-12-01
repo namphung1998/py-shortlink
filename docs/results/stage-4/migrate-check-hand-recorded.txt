@@ -43,7 +43,7 @@ Raw lines, in order (from the four logs concatenated):
 
   Two migration files pending, four replicas starting: 2 `migration_applied`
   lines, not 8, and both from one instance. The other three logged `startup`
-  45, 54 and 106 ms after the second `migration_applied` line (.803Z), i.e. they
+  45, 57 and 106 ms after the second `migration_applied` line (.803Z), i.e. they
   waited on the session advisory lock in `shortlink.migrate.migrate` and then
   found nothing to apply.
 

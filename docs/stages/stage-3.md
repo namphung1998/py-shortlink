@@ -76,10 +76,10 @@ warm-up), 25 VUs; RPS is `count / 60`, as in `stage-1.md`.
 | Metric | Stage 2 | Stage 3 | Change |
 |---|---|---|---|
 | RPS | 6,736 (404,184 / 60s) | 6,784 (407,049 / 60s) | +0.7% |
-| Latency p50 | 2.92 ms | 2.89 ms | -1.0% |
-| Latency p95 | 6.29 ms | 6.28 ms | -0.2% |
-| Latency p99 | 7.58 ms | 7.61 ms | +0.4% |
-| Latency avg / max | 3.69 / 74.17 ms | 3.65 / 53.68 ms | avg -1.1% |
+| Latency p50 | 2.92 ms | 2.89 ms | -0.7% |
+| Latency p95 | 6.29 ms | 6.28 ms | -0.1% |
+| Latency p99 | 7.58 ms | 7.62 ms | +0.4% |
+| Latency avg / max | 3.69 / 74.17 ms | 3.66 / 53.68 ms | avg -0.8% |
 | Error rate (`http_req_failed`) | 0.00% (0 of 404,184) | 0.00% (0 of 407,049) | none |
 | Checks passed | 100% | 100% | none |
 | Redirect `SELECT` calls, whole run | 139,225 | 139,055 | |

@@ -254,7 +254,8 @@ measurement, and the before/after results table.
 
 ### Stage 5: Expiry cleanup
 
-- A separate `cleanup` service in Compose: same image, different entrypoint.
+- A separate `cleanup` service in Compose: built from the same Dockerfile
+  (its own image tag), different entrypoint.
   It loops every 30s:
 
   ```sql
@@ -417,7 +418,8 @@ service. Record both values in each stage note.
 5. An expired alias stays reserved until cleanup removes it.
 6. Negative caching for 60s, with cache delete on create.
 7. Affine scramble (simple, explainable, not cryptographic) rather than Feistel.
-8. Counter durability through AOF plus a startup reconcile against `max(id)`.
+8. Counter durability through AOF plus a lazy reconcile against `max(id)`
+   (before the first block and after a pkey collision, not at startup).
 9. asyncpg plus plain SQL. Plain SQL migrations instead of Alembic.
 10. Load test: 1M seeded links, about 100:1 read/write, Zipf-like popularity,
     about 1% unknown codes.

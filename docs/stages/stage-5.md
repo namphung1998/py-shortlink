@@ -15,8 +15,10 @@ output and side effects the harness has to record:
   expired rows exist before the run starts and are not in k6's codes file.
 - The harness stops the `cleanup` service before seeding, when the compose file
   has one: a worker running through the seed would delete the seeded expired
-  rows before the run they were seeded for. It can take ~10 s, because the
-  worker has no SIGTERM handler and compose waits out its stop timeout.
+  rows before the run they were seeded for. In these runs that took ~10 s,
+  because the worker had no SIGTERM handler and compose waited out its stop
+  timeout (the handler was added after Stage 5; a stop now takes well under
+  a second and logs `shutdown`).
 - It builds the `cleanup` image alongside `app` (the same Dockerfile, a
   separate image tag and service, so a run that starts the worker must not
   start an image from an earlier task).
@@ -219,8 +221,9 @@ postgres/redis/nginx have an order of magnitude of headroom.
   batching exists to avoid is, at this size on this hardware, far too short to
   notice. The combined request-path percentiles are inside Stage 1's ~7%
   run-to-run spread — RPS -2.8%, p50 +2.0%, p95 +3.5%, p99 +3.8% — while the
-  per-kind tails move further in both directions (create p99 -18.8%, redirect
-  max +32.3%) and, with one run each, are not interpreted.
+  single-request maxima and the per-kind tails move further in both
+  directions (combined max -8.4%, create p99 -18.8%, redirect max +32.3%)
+  and, with one run each, are not interpreted.
 - **Batching cost 7.4x the summed statement time (7.5x the wall clock) and 2.2x
   the WAL**: 6.26 s of summed batch time (6.38 s wall clock, so batching
   deleted about 313 rows/ms against 2,350 for one statement) and 465 MiB of
@@ -278,8 +281,9 @@ postgres/redis/nginx have an order of magnitude of headroom.
    left, which is measurable only for the batched run — an autovacuum
    completing 20:00:05.98, ~22 s after that drain ended
    (`power-and-pool-hand-recorded.txt`). A checkpoint *did* complete 0.7 s
-   after the single `DELETE`, but its own log line reports 28.0 s of write
-   time, i.e. it had been running ~27 s before the delete started, so that is
+   after the single `DELETE`, but its own log line reports 27.7 s of write
+   time (28.0 s total), i.e. it had been running ~27 s before the delete
+   started, so that is
    the 5-minute cycle, not attribution. Anyone expecting "a big delete wrecks
    your p99" should read the rate first.
 2. **Batching was slower, not faster.** 7.5x the wall clock (7.4x the summed

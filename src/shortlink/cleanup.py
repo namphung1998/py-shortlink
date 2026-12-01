@@ -9,7 +9,9 @@ same row twice.
 """
 
 import asyncio
+import contextlib
 import logging
+import signal
 import time
 
 import asyncpg
@@ -67,12 +69,23 @@ async def drain(pool: asyncpg.Pool, cache: LinkCache, batch_size: int = BATCH_SI
             return total
 
 
+async def _connect(settings: Settings, interval_seconds: float) -> asyncpg.Pool:
+    """Open the pool, retrying like a failed drain: Postgres may not be up yet."""
+    while True:
+        try:
+            return await create_pool(settings)
+        except Exception:  # noqa: BLE001 - an unreachable database must not end the worker
+            log_event(logger, logging.ERROR, "cleanup_failed", exc_info=True)
+            await asyncio.sleep(interval_seconds)
+
+
 async def run_forever(settings: Settings, interval_seconds: float = 30.0) -> None:
-    pool = await create_pool(settings)
+    log_event(logger, logging.INFO, "startup", version=__version__)
     redis = Redis.from_url(settings.redis_url, socket_connect_timeout=0.2, socket_timeout=0.2)
     cache = LinkCache(redis, settings.link_cache_ttl_seconds, settings.negative_cache_ttl_seconds)
+    pool: asyncpg.Pool | None = None
     try:
-        log_event(logger, logging.INFO, "startup", version=__version__)
+        pool = await _connect(settings, interval_seconds)
         while True:
             try:
                 await drain(pool, cache)
@@ -81,14 +94,25 @@ async def run_forever(settings: Settings, interval_seconds: float = 30.0) -> Non
             await asyncio.sleep(interval_seconds)
     finally:
         await redis.aclose()
-        await pool.close()
+        if pool is not None:
+            await pool.close()
         log_event(logger, logging.INFO, "shutdown", version=__version__)
+
+
+async def _run_until_terminated(settings: Settings) -> None:
+    # As a container's PID 1, Python ignores SIGTERM unless it installs a
+    # handler, so `docker-compose stop` would wait out its timeout and SIGKILL
+    # the worker without a `shutdown` line. Cancelling runs the `finally` above.
+    task = asyncio.current_task()
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
+    with contextlib.suppress(asyncio.CancelledError):
+        await run_forever(settings)
 
 
 def main() -> None:
     settings = Settings.from_env()
     configure_logging("cleanup", settings.log_level)
-    asyncio.run(run_forever(settings))
+    asyncio.run(_run_until_terminated(settings))
 
 
 if __name__ == "__main__":

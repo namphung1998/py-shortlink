@@ -1,6 +1,9 @@
 import asyncio
 import dataclasses
 import json
+import os
+import signal
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -138,3 +141,46 @@ async def test_run_forever_survives_failing_drain(settings, fresh_db_dsn, capsys
     assert len(failed) >= 2
     assert all(line["level"] == "error" for line in failed)
     assert all(line["exc_type"] == "UndefinedTableError" for line in failed)
+
+
+async def test_run_forever_survives_unreachable_database(settings, capsys):
+    # Nothing listens on this port: opening the pool fails until cancelled.
+    down = dataclasses.replace(
+        settings, database_url="postgresql://shortlink:shortlink@localhost:5499/shortlink"
+    )
+    task = asyncio.create_task(run_forever(down, interval_seconds=0.01))
+    await asyncio.sleep(0.2)
+    assert not task.done()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    lines = read_lines(capsys)
+    assert len(log_lines(lines, "startup")) == 1
+    assert len(log_lines(lines, "cleanup_failed")) >= 2
+    assert len(log_lines(lines, "shutdown")) == 1
+
+
+async def test_sigterm_stops_worker_cleanly(settings, pool):
+    env = {
+        **os.environ,
+        "DATABASE_URL": settings.database_url,
+        "REDIS_URL": settings.redis_url,
+        "LOG_LEVEL": "info",
+    }
+    worker = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "shortlink.cleanup", env=env, stdout=asyncio.subprocess.PIPE
+    )
+    try:
+        first = json.loads(await asyncio.wait_for(worker.stdout.readline(), timeout=10))
+        assert first["event"] == "startup"
+        worker.send_signal(signal.SIGTERM)
+        rest, _ = await asyncio.wait_for(worker.communicate(), timeout=5)
+    finally:
+        if worker.returncode is None:
+            worker.kill()
+            await worker.wait()
+
+    assert worker.returncode == 0
+    events = [json.loads(line)["event"] for line in rest.decode().splitlines()]
+    assert events[-1] == "shutdown"

@@ -102,11 +102,12 @@ Container CPU during the measure window (`*-stats.txt`, three samples each):
   `docs/results/stage-1/tune-vus25-k6.json`, both 25 VUs): p50 3.33 vs 3.48
   ms, p95 4.77 vs 5.46 ms (+14%), p99 6.07 vs 8.02 ms (+32%). Against that
   second Stage 1 run, Stage 2 is p50 -16% (2.92 vs 3.48), p95 +15% (6.29 vs
-  5.46) and p99 -5% (7.58 vs 8.02). So the p95/p99 increase over the baseline
-  is within Stage 1's own run-to-run spread, and p99 is below the tune run's.
-  With one run per stage the honest reading is: p50 is probably a little
-  better (it is lower than both Stage 1 runs), and the p95/p99 change cannot
-  be told apart from noise. A possible mechanism for a wider tail is that
+  5.46) and p99 -5% (7.58 vs 8.02). So p99 sits inside Stage 1's own
+  range (between its two runs), but p95 does not: 6.29 ms is above both
+  Stage 1 runs, 15% over the higher one. With one run per stage the honest
+  reading is: p50 is probably a little better (it is lower than both Stage 1
+  runs), the p99 change cannot be told apart from noise, and the p95 rise is
+  either a real shift or noise wider than two runs can show. A possible mechanism for a wider tail is that
   requests now come in two kinds, hits (one Redis `GET`) and misses (`GET` +
   Postgres + `SET`); I did not test it, for example by timing hits and misses
   separately, and the data above does not require it.
@@ -144,9 +145,11 @@ Container CPU during the measure window (`*-stats.txt`, three samples each):
 
 1. The cache did not move RPS. A reader expecting "Redis made it 3x faster"
    will not find that in these files.
-2. p95 and p99 moved up against the baseline (+31.8%, +24.9%), but within
-   Stage 1's own run-to-run spread (p95 +14%, p99 +32% between its two 25-VU
-   runs). Not a demonstrated regression.
+2. p95 and p99 moved up against the baseline (+31.8%, +24.9%). p99 stays
+   inside Stage 1's own range (its two 25-VU runs were 6.07 and 8.02 ms);
+   p95 is above both Stage 1 runs (4.77 and 5.46 ms), so two runs cannot
+   say whether it is a real shift. Not a demonstrated regression, and not
+   ruled out either.
 3. The hit ratio is only 71.9%, and that is the cold-start ceiling for this
    workload, not a sign of a broken cache.
 
