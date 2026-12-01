@@ -22,8 +22,48 @@
 - Redirects are **302**, never 301. Status codes: 201 create, 409 alias taken, 422 validation, 404 unknown, 410 expired, 503 can't allocate a code.
 - `BASE_URL` default `http://localhost:8080`. `short_url = f"{BASE_URL}/{code}"`.
 - **Never log long URLs.** Log format, fields, levels, event names, and request IDs are exactly spec §Logging.
-- Spec says "one commit per stage". This plan commits per task and **tags the last commit of each stage** `stage-N`. `git checkout stage-N` gives the stage, and `git diff stage-1 stage-2` shows the whole stage. (Deviation chosen for TDD; the tag keeps the spec's intent.)
+- **Exactly one commit per task** (the owner's choice, replacing the spec's "one commit per stage"). Each task's final step makes that commit using the format in **Commit messages** below. The last task of each stage also runs `git tag stage-N`. `git diff stage-1 stage-2` shows a whole stage. Fix-ups found in review are amended into the task's commit (`git commit --amend`), never left as extra commits.
 - Every task keeps all earlier tests passing: `uv run pytest` green before each commit. `uv run ruff check . && uv run ruff format --check .` clean.
+
+## Commit messages
+
+The owner is building this **to learn**. Each commit message is a guide to
+reviewing that commit. Format (wrap at 72 columns):
+
+```
+<type>: <subject from the task's commit step>
+
+Stage N, Task M. <One or two sentences: what this commit adds and why
+it exists in the staged design.>
+
+How to review:
+1. Read <file> first: <why this file is the entry point; often the tests,
+   because they state the behavior>.
+2. Then <file>: <what to look at, e.g. "the retry loop in create_link">.
+   (3-5 steps, in reading order, naming real files and functions.)
+
+What to notice:
+- <The one or two ideas this commit demonstrates, and the trap it avoids,
+  e.g. "insert-then-catch instead of check-then-insert: why the latter
+  races".>
+
+Questions to answer yourself:
+- <2-3 questions whose answers are in the code or the spec, e.g. "What
+  does a client see if two requests claim the same alias at once?">
+
+Try it:
+- <Exact commands: the tests, a curl, docker-compose logs | jq ...>
+- <One experiment: change or break something on purpose and predict
+  what fails, e.g. "swap fullmatch for match and run test_models.py">
+```
+
+For measurement tasks, replace "How to review" with **How to read the
+results**: which files in `docs/results/stage-N/` to open, which numbers to
+compare against which earlier stage, and what would count as surprising.
+The stage note's headline numbers go in the body.
+
+Every file, function, test, and command named in the message must exist in
+the commit. The task reviewer checks this.
 
 ## Prerequisites (before Task 1)
 
@@ -107,7 +147,7 @@ def test_uvicorn_logger_uses_json(capsys):          # logging.getLogger("uvicorn
 - [ ] **Step 3:** Run `uv run pytest tests/test_logging.py tests/test_config.py -v`. Expected: FAIL (ImportError).
 - [ ] **Step 4:** Implement. `JsonFormatter.format` builds a dict in the field order, then `request_id` if set, then the event fields, then `exc_type`/`exc`. Serialize with `json.dumps(..., separators=(",", ":"), default=str)`. `log_event` passes fields through `extra={"event": event, "fields": fields}`. For records not made by `log_event` (third-party loggers), `event` = `"log"` and the message goes in a `message` field. `configure_logging` replaces root handlers with one stdout handler that looks up `sys.stdout` **at emit time** (a `StreamHandler` subclass with a `stream` property), so pytest's `capsys` captures lines however early logging was configured. It points `uvicorn`, `uvicorn.error`, and `asyncpg` at the root, and disables `uvicorn.access` (`propagate=False`, `disabled=True`).
 - [ ] **Step 5:** Run the tests. Expected: PASS. Run `uv run ruff check . && uv run ruff format --check .`. Expected: clean.
-- [ ] **Step 6:** Commit: `git add -A && git commit -m "feat: project scaffold, settings, JSON logging"`
+- [ ] **Step 6:** Commit (`git add -A`) with subject `feat: project scaffold, settings, JSON logging` (format: Commit messages)
 
 ### Task 2: Postgres, migrations with advisory lock, pool
 
@@ -142,7 +182,7 @@ async def test_links_table_shape(pool):  # code UNIQUE constraint named links_co
 - [ ] **Step 4:** Run `docker-compose up -d postgres && uv run pytest tests/test_migrate.py -v`. Expected: FAIL.
 - [ ] **Step 5:** Implement `migrate`. Open one connection and take `pg_advisory_lock(7262001)`. Create `schema_migrations(filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`. Apply the unapplied `*.sql` files in sorted order, each in its own transaction together with its `schema_migrations` insert. Unlock in `finally`. Log `migration_applied` (info, field `filename`); add that event to spec §Logging's table. `create_pool` uses `asyncpg.create_pool(dsn, min_size, max_size)`.
 - [ ] **Step 6:** Run the tests. Expected: PASS.
-- [ ] **Step 7:** Commit: `feat: postgres, migrations with advisory lock`
+- [ ] **Step 7:** Commit with subject `feat: postgres, migrations with advisory lock` (format: Commit messages)
 
 ### Task 3: Validation, request model, random codes
 
@@ -178,7 +218,7 @@ def test_expires_at_converted_to_utc():  # "2030-01-01T05:00:00+05:00" -> == dat
 - [ ] **Step 2:** Run `uv run pytest tests/test_codes.py tests/test_models.py -v`. Expected: FAIL.
 - [ ] **Step 3:** Implement. Check the URL with `urllib.parse.urlsplit`: `scheme in {"http","https"}`, `netloc` non-empty, `len <= 2048`, `url == url.strip()`.
 - [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5:** Commit: `feat: request validation and random codes`
+- [ ] **Step 5:** Commit with subject `feat: request validation and random codes` (format: Commit messages)
 
 ### Task 4: Create endpoint, app factory, request middleware
 
@@ -237,7 +277,7 @@ async def test_log_requests_false_suppresses(...):        # settings with log_re
 - [ ] **Step 2:** Run `uv run pytest tests/test_create.py tests/test_middleware.py -v`. Expected: FAIL.
 - [ ] **Step 3:** Implement. Routes: `POST /api/urls`, and map `AliasTaken`→409, `CodeAllocationFailed`→503. The middleware sets `request_id_var` (incoming header or `secrets.token_hex(8)`), times the request with `time.perf_counter`, logs `http_request` when `log_requests` is true, and sets the response header. Unhandled exceptions log `unhandled_error` and return 500. Log `alias_conflict` and `link_created` per spec §Logging.
 - [ ] **Step 4:** Run `uv run pytest -v`. Expected: all PASS.
-- [ ] **Step 5:** Commit: `feat: create endpoint, request logging middleware`
+- [ ] **Step 5:** Commit with subject `feat: create endpoint, request logging middleware` (format: Commit messages)
 
 ### Task 5: Redirect and health
 
@@ -271,7 +311,7 @@ async def test_health_503_when_db_down(client, app):  # await app.state.pool.clo
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement. Return `RedirectResponse(url, status_code=302)`. Compare expiry as `link.expires_at <= datetime.now(UTC)` → 410 `{"detail": "link expired"}`. Health runs `SELECT 1`.
 - [ ] **Step 4:** Run `uv run pytest -v`. Expected: all PASS.
-- [ ] **Step 5:** Commit: `feat: redirect and health endpoints`
+- [ ] **Step 5:** Commit with subject `feat: redirect and health endpoints` (format: Commit messages)
 
 ### Task 6: Container, load-test harness, Stage 1 baseline
 
@@ -304,7 +344,7 @@ async def test_health_503_when_db_down(client, app):  # await app.state.pool.clo
 - [ ] **Step 5: Tune once.** Run `scripts/loadtest.sh 1 tune` at increasing `VUS`. Pick the highest VUS where k6's own CPU (`docker stats` during the run) stays under about 50% of one core and the error rate is 0. **Freeze** VUS, DURATION, and WARMUP as the defaults in `loadtest.sh`, and record why in `stage-1.md`.
 - [ ] **Step 6:** Run `scripts/loadtest.sh 1 baseline`. Expected: `docs/results/stage-1/baseline-k6.json` exists, `http_req_failed{scenario:measure}` rate is 0, and `pg.txt` shows the redirect `SELECT` with calls ≈ redirect count.
 - [ ] **Step 7:** Write `docs/stages/stage-1.md` with the sections every stage note uses: *What changed*, *Why*, *How to reproduce* (exact commands), *Results* (table: RPS, p50/p95/p99, error rate, Postgres calls for the redirect query, VM size), *What the numbers say*.
-- [ ] **Step 8:** Commit `feat: container, load-test harness, stage 1 baseline` and run `git tag stage-1`.
+- [ ] **Step 8:** Commit `feat: container, load-test harness, stage 1 baseline` (format: Commit messages) and run `git tag stage-1`.
 
 ---
 
@@ -351,7 +391,7 @@ async def test_health_requires_redis(client_redis_down):  # /health -> 503 {"sta
 - [ ] **Step 3:** Run `docker-compose up -d redis && uv run pytest tests/test_cache.py -v`. Expected: FAIL.
 - [ ] **Step 4:** Implement. Redirect: `cache.get` → on hit, check expiry → 302/410; on `"missing"` → 404; on `None` → `get_link` → `cache.set(link)` (if not expired) or `cache.set_missing(code)` → respond. Log `cache_hit`/`cache_miss` (debug). Create: after the insert, `await cache.delete(code)`. `/health`: `SELECT 1` plus `PING`.
 - [ ] **Step 5:** Run `uv run pytest -v`. Expected: all PASS.
-- [ ] **Step 6:** Commit: `feat: redis read-through cache with negative caching`
+- [ ] **Step 6:** Commit with subject `feat: redis read-through cache with negative caching` (format: Commit messages)
 
 ### Task 8: Stage 2 measurement
 
@@ -359,7 +399,7 @@ async def test_health_requires_redis(client_redis_down):  # /health -> 503 {"sta
 
 - [ ] **Step 1:** Run `scripts/loadtest.sh 2 cache` with the frozen parameters. Expected: error rate 0. `redis.txt` shows `keyspace_hits` well above `keyspace_misses`. `pg.txt` shows redirect `SELECT` calls far below Stage 1's.
 - [ ] **Step 2:** Write `stage-2.md` with the same sections. Results compare against `docs/results/stage-1/baseline-*`: RPS, p50/p95/p99, redirect-query calls, hit ratio = hits / (hits + misses).
-- [ ] **Step 3:** Commit `docs: stage 2 measurements` and run `git tag stage-2`.
+- [ ] **Step 3:** Commit `docs: stage 2 measurements` (format: Commit messages, results variant) and run `git tag stage-2`.
 
 ---
 
@@ -391,7 +431,7 @@ def test_consecutive_ids_dont_look_sequential():  # code_for_id(1..20): no two s
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement. Choose `SCRAMBLE_A` as a large odd number not divisible by 31, and `SCRAMBLE_B` any value in range. Add a comment saying this hides ordering but isn't cryptographic (spec §Stage 3).
 - [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5:** Commit: `feat: base62 encoding and affine scramble`
+- [ ] **Step 5:** Commit with subject `feat: base62 encoding and affine scramble` (format: Commit messages)
 
 ### Task 10: ID allocator, counter reconcile, switch create path
 
@@ -446,13 +486,13 @@ async def test_pkey_collision_triggers_reconcile(client, redis, pool):
 - [ ] **Step 4:** Implement. Put the allocator on `app.state.allocator`.
 - [ ] **Step 5:** Run `uv run pytest -v`. Expected: all PASS.
 - [ ] **Step 6:** `scripts/collision_trend.py` prints a table for n in 10M, 1B, 100B, 1T, 3T: collision probability `p = n / CODE_SPACE` and expected attempts `1 / (1 - p)` for random codes. Counter codes always take 1 attempt. Run `uv run python scripts/collision_trend.py`. Expected: 100B ≈ 2.8% / 1.03 attempts, and 3T ≈ 85% / 6.8 attempts.
-- [ ] **Step 7:** Commit: `feat: block-allocated counter ids with scrambled base62 codes`
+- [ ] **Step 7:** Commit with subject `feat: block-allocated counter ids with scrambled base62 codes` (format: Commit messages)
 
 ### Task 11: Stage 3 measurement
 
 - [ ] **Step 1:** Run `scripts/loadtest.sh 3 counter`. Expected: error rate 0.
 - [ ] **Step 2:** Write `docs/stages/stage-3.md`. Compare create-path latency against Stage 2: k6 `http_req_duration` filtered to POSTs. Tag requests with `{ kind: "create" }` / `{ kind: "redirect" }` in `redirect_mix.js` (add the tag and matching thresholds now, and note in stage-3.md that earlier stages' JSON lacks the split). Include the `collision_trend.py` table, the Redis-down trade-off, and the "not cryptographic" note.
-- [ ] **Step 3:** Commit `docs: stage 3 measurements` and run `git tag stage-3`.
+- [ ] **Step 3:** Commit `docs: stage 3 measurements` (format: Commit messages, results variant) and run `git tag stage-3`.
 
 ---
 
@@ -469,7 +509,7 @@ async def test_pkey_collision_triggers_reconcile(client, redis, pool):
 - [ ] **Step 3: Verify round-robin and request IDs.** Run `docker-compose up -d --scale app=3 app && docker-compose up -d --force-recreate nginx`, then 30 × `curl -s -o /dev/null localhost:8080/health`, then `docker-compose logs app | grep '^.*{' | sed 's/^[^{]*//' | jq -r 'select(.event=="http_request") | .instance' | sort | uniq -c`. Expected: 3 instances, about 10 each. Every line's `request_id` is 32 hex chars (nginx `$request_id`).
 - [ ] **Step 4:** Run `REPLICAS=1 scripts/loadtest.sh 4 n1`, then `n2`, then `n4`. Expected: error rate 0 for each. Also re-run Stage 3 (`n1`) through nginx so the nginx hop itself is measured.
 - [ ] **Step 5:** Write `stage-4.md`: RPS and p99 vs N, the nginx overhead (n1 vs Stage 3), where scaling flattens and why (`docker stats` CPU for k6/postgres/redis/app during n4, VM CPUs from `env.txt`).
-- [ ] **Step 6:** Commit `feat: nginx load balancing across app replicas` and run `git tag stage-4`.
+- [ ] **Step 6:** Commit `feat: nginx load balancing across app replicas` (format: Commit messages, with both "How to review" and "How to read the results") and run `git tag stage-4`.
 
 ---
 
@@ -505,7 +545,7 @@ async def test_expired_returns_404_after_cleanup(client, pool, link_cache):  # 4
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run `uv run pytest -v`. Expected: all PASS. Run `docker-compose up -d --build cleanup && docker-compose logs cleanup`. Expected: a `startup` line from `service: "cleanup"` and no `error` lines.
-- [ ] **Step 5:** Commit: `feat: batched expiry cleanup worker`
+- [ ] **Step 5:** Commit with subject `feat: batched expiry cleanup worker` (format: Commit messages)
 
 ### Task 14: Stage 5 measurement
 
@@ -513,4 +553,4 @@ async def test_expired_returns_404_after_cleanup(client, pool, link_cache):  # 4
 - [ ] **Step 2: Batched.** The same seed, with `DURING_CMD='docker-compose up -d cleanup'`, label `batched`.
 - [ ] **Step 3:** For each run, record redirect p99 and max, create p99, how long the delete took (psql `\timing` / sum of `cleanup_batch.duration_ms`), WAL bytes (`SELECT wal_bytes FROM pg_stat_wal` before and after, in `loadtest.sh` when `DURING_CMD` is set), and the count of `still waiting for` lines in `docker-compose logs postgres`. Postgres reads don't block on deletes (MVCC), so lock waits may be near zero. **Report what you observe, whatever it is.** The note explains which costs batching actually reduced on this machine.
 - [ ] **Step 4:** Write `docs/stages/stage-5.md`.
-- [ ] **Step 5:** Commit `docs: stage 5 measurements` and run `git tag stage-5`.
+- [ ] **Step 5:** Commit `docs: stage 5 measurements` (format: Commit messages, results variant) and run `git tag stage-5`.
