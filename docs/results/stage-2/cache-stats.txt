@@ -1,0 +1,21 @@
+sample at 00:59:23
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+c2176072b68a   build-shortlink-k6-run-5787af7fec92   32.95%    1.061GiB / 5.772GiB   18.38%    47.6MB / 27.8MB   0B / 0B           10
+95be523ecfb0   build-shortlink-app-1                 102.42%   59.63MiB / 5.772GiB   1.01%     82.6MB / 102MB    0B / 12.8MB       5
+30cae0d2450b   build-shortlink-redis-1               9.17%     17.73MiB / 5.772GiB   0.30%     33.5MB / 28.2MB   172kB / 10MB      7
+b6468a6dff24   build-shortlink-postgres-1            9.10%     243.1MiB / 5.772GiB   4.11%     1.57GB / 1.34GB   53.7MB / 5.34GB   16
+
+sample at 00:59:40
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+c2176072b68a   build-shortlink-k6-run-5787af7fec92   32.76%    1.601GiB / 5.772GiB   27.73%    76.8MB / 44.8MB   0B / 0B           10
+95be523ecfb0   build-shortlink-app-1                 103.27%   59.64MiB / 5.772GiB   1.01%     125MB / 154MB     0B / 12.8MB       5
+30cae0d2450b   build-shortlink-redis-1               9.52%     21.27MiB / 5.772GiB   0.36%     49.3MB / 43MB     238kB / 13.6MB    7
+b6468a6dff24   build-shortlink-postgres-1            11.70%    244.8MiB / 5.772GiB   4.14%     1.58GB / 1.35GB   53.7MB / 5.37GB   17
+
+sample at 00:59:57
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O         PIDS
+c2176072b68a   build-shortlink-k6-run-5787af7fec92   30.41%    1.961GiB / 5.772GiB   33.97%    103MB / 59.9MB    0B / 0B           10
+95be523ecfb0   build-shortlink-app-1                 101.51%   59.41MiB / 5.772GiB   1.01%     164MB / 202MB     0B / 12.8MB       5
+30cae0d2450b   build-shortlink-redis-1               9.22%     25.43MiB / 5.772GiB   0.43%     66.4MB / 59.5MB   311kB / 27.6MB    7
+b6468a6dff24   build-shortlink-postgres-1            7.27%     243.2MiB / 5.772GiB   4.11%     1.59GB / 1.36GB   53.8MB / 5.38GB   16
+

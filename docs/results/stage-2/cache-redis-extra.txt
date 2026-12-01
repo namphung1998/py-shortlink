@@ -1,0 +1,19 @@
+# Read by hand a few minutes after scripts/loadtest.sh 2 cache finished; harness does not record these. Tombstones have a 60s TTL, so DBSIZE is slightly below its end-of-run value (139,166 when first read):
+# docker-compose exec -T redis redis-cli DBSIZE
+139085
+
+# docker-compose exec -T redis redis-cli INFO commandstats
+# Commandstats
+cmdstat_get:calls=495020,usec=300076,usec_per_call=0.61,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=75,usec_per_call=75.00,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=139225,usec=107866,usec_per_call=0.77,rejected_calls=0,failed_calls=0
+cmdstat_client|setinfo:calls=48,usec=10,usec_per_call=0.21,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=5018,usec=3051,usec_per_call=0.61,rejected_calls=0,failed_calls=0
+cmdstat_hello:calls=24,usec=34,usec_per_call=1.42,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=56,usec=50,usec_per_call=0.89,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=3,usec=209,usec_per_call=69.67,rejected_calls=0,failed_calls=0
+cmdstat_dbsize:calls=2,usec=2,usec_per_call=1.00,rejected_calls=0,failed_calls=0
+
+# docker-compose exec -T redis redis-cli INFO errorstats
+# Errorstats
+errorstat_ERR:count=24
